@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>青马易站 - 题库收集</title>
+    <!-- Element Plus CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/element-plus/dist/index.css">
+    <!-- 自定义样式 -->
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div id="app">
+        <!-- 头部导航 -->
+        <header class="header">
+            <div class="header-content">
+                <h1>
+                    <img src="https://is1-ssl.mzstatic.com/image/thumb/PurpleSource211/v4/98/06/2c/98062c3f-5859-f969-f362-c27490ba487a/Placeholder.mill/400x400bb-75.webp" 
+                         alt="logo" 
+                         style="width: 32px; height: 32px; border-radius: 50%; margin-right: 8px;">
+                    青马易站
+                </h1>
+                <!-- 桌面端导航 -->
+                <nav class="header-nav">
+                    <a href="index.html">首页</a>
+                    <a href="login.html">开始答题</a>
+                    <a href="tasks.html">任务监控</a>
+                    <a href="collect.html" class="active">题库收集</a>
+                </nav>
+                <!-- 移动端菜单按钮 -->
+                <button class="mobile-menu-btn" @click="toggleMobileMenu">
+                    <el-icon><Menu /></el-icon>
+                </button>
+            </div>
+        </header>
+        
+        <!-- 移动端导航菜单 -->
+        <div class="mobile-nav" :class="{ show: mobileMenuOpen }">
+            <a href="index.html">首页</a>
+            <a href="login.html">开始答题</a>
+            <a href="tasks.html">任务监控</a>
+            <a href="collect.html" class="active">题库收集</a>
+        </div>
+
+        <!-- 主内容区 -->
+        <div class="page-container">
+            <!-- 步骤1: 获取课程列表 -->
+            <div class="card">
+                <h3 class="card-title">
+                    <el-icon><Key /></el-icon>
+                    步骤 1: 输入登录信息获取课程
+                </h3>
+                <el-form label-position="top">
+                    <el-form-item label="登录 URL">
+                        <el-input
+                            v-model="loginUrl"
+                            type="textarea"
+                            :rows="3"
+                            placeholder="请输入登录URL..."
+                        />
+                    </el-form-item>
+                    <el-form-item>
+                        <el-button
+                            type="primary"
+                            :loading="fetching"
+                            @click="fetchCourses"
+                        >
+                            <el-icon><Search /></el-icon>
+                            获取课程列表
+                        </el-button>
+                    </el-form-item>
+                </el-form>
+            </div>
+
+            <!-- 步骤2: 选择课程并开始收集 -->
+            <div class="card" v-if="courses.length > 0">
+                <h3 class="card-title">
+                    <el-icon><Collection /></el-icon>
+                    步骤 2: 选择课程并开始收集
+                </h3>
+
+                <el-form label-position="top">
+                    <el-form-item label="课程列表">
+                        <div class="course-list">
+                            <div
+                                v-for="course in courses"
+                                :key="course.id"
+                                class="course-item"
+                                :class="{ 'has-bank': course.hasBank, 'no-bank': !course.hasBank }"
+                                @click="selectCourse(course)"
+                            >
+                                <el-radio
+                                    v-model="selectedCourse"
+                                    :label="course.id"
+                                    class="course-checkbox"
+                                    @click.stop
+                                >
+                                    {{ course.id }} - {{ course.name }}
+                                    <el-tag
+                                        :type="course.hasBank ? 'success' : 'danger'"
+                                        size="small"
+                                        style="margin-left: 8px;"
+                                    >
+                                        {{ course.hasBank ? '已有题库' : '无题库' }}
+                                    </el-tag>
+                                </el-radio>
+                            </div>
+                        </div>
+                    </el-form-item>
+
+                    <el-form-item label="最大对战轮数 (0=无限对战)">
+                        <el-input-number
+                            v-model="maxRounds"
+                            :min="0"
+                            :max="10000"
+                            style="width: 100%;"
+                        />
+                    </el-form-item>
+
+                    <el-form-item>
+                        <el-button
+                            type="primary"
+                            size="large"
+                            :loading="loading"
+                            :disabled="!selectedCourse"
+                            @click="startCollect"
+                            style="width: 100%;"
+                        >
+                            <el-icon><VideoPlay /></el-icon>
+                            开始收集题库
+                        </el-button>
+                    </el-form-item>
+                </el-form>
+            </div>
+
+            <!-- 收集状态 -->
+            <div class="card" v-if="taskId">
+                <h3 class="card-title">
+                    <el-icon><DataAnalysis /></el-icon>
+                    收集状态
+                </h3>
+                
+                <div class="stats-panel" style="grid-template-columns: repeat(4, 1fr);">
+                    <div class="stat-card">
+                        <div class="stat-value" style="color: #52c41a;">{{ status.collected }}</div>
+                        <div class="stat-label">新题收集</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" style="color: #faad14;">{{ status.skipped }}</div>
+                        <div class="stat-label">已存在跳过</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" style="color: #1890ff;">{{ status.fights }}</div>
+                        <div class="stat-label">对战次数</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value">{{ status.total }}</div>
+                        <div class="stat-label">总计处理</div>
+                    </div>
+                </div>
+
+                <div class="control-row" style="margin-top: 20px;">
+                    <el-button
+                        type="warning"
+                        :disabled="!isRunning"
+                        @click="pauseCollect"
+                    >
+                        <el-icon><VideoPause /></el-icon>
+                        暂停
+                    </el-button>
+                    <el-button
+                        type="success"
+                        :disabled="isRunning"
+                        @click="resumeCollect"
+                    >
+                        <el-icon><VideoPlay /></el-icon>
+                        继续
+                    </el-button>
+                    <el-button
+                        type="danger"
+                        @click="stopCollect"
+                    >
+                        <el-icon><CircleClose /></el-icon>
+                        停止
+                    </el-button>
+                </div>
+            </div>
+
+            <!-- 使用说明 -->
+            <div class="card">
+                <h3 class="card-title">
+                    <el-icon><InfoFilled /></el-icon>
+                    使用说明
+                </h3>
+                <el-steps direction="vertical" :active="1">
+                    <el-step title="输入登录URL">
+                        <template #description>
+                            <div style="color: #606266; line-height: 1.8;">
+                                复制登录后的页面URL，系统会自动提取Cookie和课程信息
+                            </div>
+                        </template>
+                    </el-step>
+                    <el-step title="开始收集">
+                        <template #description>
+                            <div style="color: #606266; line-height: 1.8;">
+                                系统通过AI对战模式自动收集题目，每轮对战5道题，遇到新题会自动保存到题库
+                            </div>
+                        </template>
+                    </el-step>
+                    <el-step title="持续运行">
+                        <template #description>
+                            <div style="color: #606266; line-height: 1.8;">
+                                设置0为无限对战，系统会持续进行AI对战直到手动停止或达到设定轮数
+                            </div>
+                        </template>
+                    </el-step>
+                </el-steps>
+            </div>
+
+            <!-- 实时日志 -->
+            <div class="card" v-if="logs.length > 0">
+                <h3 class="card-title">
+                    <el-icon><List /></el-icon>
+                    实时日志
+                    <el-button
+                        type="primary"
+                        link
+                        size="small"
+                        style="float: right;"
+                        @click="clearLogs"
+                    >
+                        清空
+                    </el-button>
+                </h3>
+                <div class="log-container">
+                    <div
+                        v-for="(log, index) in logs"
+                        :key="index"
+                        class="log-entry"
+                    >
+                        <span class="log-time">[{{ formatTime(log.time) }}]</span>
+                        <span :class="'log-' + log.type">{{ log.message }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Vue 3 -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!-- Element Plus -->
+    <script src="https://unpkg.com/element-plus/dist/index.full.js"></script>
+    <!-- Element Plus Icons -->
+    <script src="https://unpkg.com/@element-plus/icons-vue"></script>
+    <!-- Axios -->
+    <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
+    <!-- Socket.IO -->
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    
+    <script src="js/api.js"></script>
+    <script src="js/utils.js"></script>
+    <script src="js/socket.js"></script>
+    
+    <script>
+        const { createApp, ref, reactive, onMounted, onUnmounted } = Vue;
+        const { ElMessage } = ElementPlus;
+        const { Collection, Search, DataAnalysis, VideoPause, VideoPlay, CircleClose, InfoFilled, List, Menu, Key } = ElementPlusIconsVue;
+        
+        createApp({
+            components: {
+                Collection, Search, DataAnalysis, VideoPause, VideoPlay, CircleClose, InfoFilled, List, Menu, Key
+            },
+            setup() {
+                const loginUrl = ref('');
+                const courses = ref([]);
+                const selectedCourse = ref('');
+                const selectedCourseName = ref('');
+                const fetching = ref(false);
+                const maxRounds = ref(0);
+                const loading = ref(false);
+                const taskId = ref('');
+                const isRunning = ref(false);
+                const logs = ref([]);
+                const mobileMenuOpen = ref(false);
+                const cookie = ref('');
+                
+                const status = reactive({
+                    collected: 0,
+                    skipped: 0,
+                    fights: 0,
+                    total: 0
+                });
+                
+                let statusInterval = null;
+                
+                const toggleMobileMenu = () => {
+                    mobileMenuOpen.value = !mobileMenuOpen.value;
+                };
+                
+                // 添加日志
+                const addLog = (type, message) => {
+                    logs.value.unshift({
+                        type,
+                        message,
+                        time: new Date()
+                    });
+                    if (logs.value.length > 100) {
+                        logs.value = logs.value.slice(0, 100);
+                    }
+                };
+                
+                // 格式化时间
+                const formatTime = (date) => {
+                    return utils.formatTime(date);
+                };
+                
+                // 获取课程列表
+                const fetchCourses = async () => {
+                    if (!loginUrl.value.trim()) {
+                        ElMessage.warning('请输入登录URL');
+                        return;
+                    }
+                    
+                    fetching.value = true;
+                    try {
+                        const data = await api.auth.getCourses(loginUrl.value.trim());
+                        courses.value = data.courses;
+                        cookie.value = data.cookie;
+                        
+                        // 保存到本地存储
+                        utils.storage.set('loginUrl', loginUrl.value);
+                        
+                        ElMessage.success(`成功获取 ${data.courses.length} 个课程`);
+                    } catch (error) {
+                        console.error('获取课程失败:', error);
+                        ElMessage.error(error.response?.data?.error || '获取课程失败');
+                    } finally {
+                        fetching.value = false;
+                    }
+                };
+                
+                // 选择课程
+                const selectCourse = (course) => {
+                    selectedCourse.value = course.id;
+                    selectedCourseName.value = course.name;
+                };
+                
+                // 开始收集
+                const startCollect = async () => {
+                    if (!selectedCourse.value) {
+                        ElMessage.warning('请选择一个课程');
+                        return;
+                    }
+                    
+                    loading.value = true;
+                    try {
+                        // 开始收集
+                        const data = await api.collect.start({
+                            courseId: selectedCourse.value,
+                            cookie: cookie.value,
+                            maxRounds: maxRounds.value
+                        });
+                        
+                        taskId.value = data.task_id;
+                        isRunning.value = true;
+                        ElMessage.success('题库收集任务已启动');
+                        addLog('info', '题库收集任务已启动');
+                        
+                        // 开始定时获取状态
+                        startStatusPolling();
+                        
+                    } catch (error) {
+                        console.error('启动收集失败:', error);
+                        ElMessage.error(error.response?.data?.error || '启动收集失败');
+                        addLog('error', '启动收集失败: ' + (error.response?.data?.error || error.message));
+                    } finally {
+                        loading.value = false;
+                    }
+                };
+                
+                // 定时获取状态
+                const startStatusPolling = () => {
+                    if (statusInterval) {
+                        clearInterval(statusInterval);
+                    }
+                    
+                    statusInterval = setInterval(async () => {
+                        if (!taskId.value) return;
+                        
+                        try {
+                            const data = await api.collect.getStatus(taskId.value);
+                            status.collected = data.collected;
+                            status.skipped = data.skipped;
+                            status.fights = data.fights || 0;
+                            status.total = data.total;
+                            isRunning.value = data.is_running;
+                        } catch (error) {
+                            console.error('获取状态失败:', error);
+                        }
+                    }, 2000);
+                };
+                
+                // 暂停收集
+                const pauseCollect = async () => {
+                    try {
+                        await api.collect.pause(taskId.value);
+                        isRunning.value = false;
+                        ElMessage.success('收集已暂停');
+                        addLog('info', '收集已暂停');
+                    } catch (error) {
+                        ElMessage.error('暂停失败');
+                    }
+                };
+                
+                // 恢复收集
+                const resumeCollect = async () => {
+                    try {
+                        await api.collect.resume(taskId.value);
+                        isRunning.value = true;
+                        ElMessage.success('收集已恢复');
+                        addLog('info', '收集已恢复');
+                    } catch (error) {
+                        ElMessage.error('恢复失败');
+                    }
+                };
+                
+                // 停止收集
+                const stopCollect = async () => {
+                    try {
+                        await api.collect.stop(taskId.value);
+                        isRunning.value = false;
+                        if (statusInterval) {
+                            clearInterval(statusInterval);
+                            statusInterval = null;
+                        }
+                        ElMessage.success('收集已停止');
+                        addLog('info', '收集已停止');
+                    } catch (error) {
+                        ElMessage.error('停止失败');
+                    }
+                };
+                
+                // 清空日志
+                const clearLogs = () => {
+                    logs.value = [];
+                };
+                
+                // 监听WebSocket事件
+                const setupSocketListeners = () => {
+                    window.addEventListener('collect_progress', (e) => {
+                        const data = e.detail;
+                        if (data.task_id === taskId.value) {
+                            status.collected = data.collected;
+                            status.skipped = data.skipped;
+                            status.fights = data.fights || 0;
+                            status.total = data.total;
+                        }
+                    });
+                };
+                
+                onMounted(() => {
+                    setupSocketListeners();
+                });
+                
+                onUnmounted(() => {
+                    if (statusInterval) {
+                        clearInterval(statusInterval);
+                    }
+                });
+                
+                // 页面加载时恢复数据
+                const restoreData = () => {
+                    const savedUrl = utils.storage.get('loginUrl');
+                    if (savedUrl) {
+                        loginUrl.value = savedUrl;
+                    }
+                };
+                
+                restoreData();
+                
+                return {
+                    loginUrl,
+                    courses,
+                    selectedCourse,
+                    fetching,
+                    maxRounds,
+                    loading,
+                    taskId,
+                    isRunning,
+                    status,
+                    logs,
+                    mobileMenuOpen,
+                    toggleMobileMenu,
+                    fetchCourses,
+                    selectCourse,
+                    startCollect,
+                    pauseCollect,
+                    resumeCollect,
+                    stopCollect,
+                    clearLogs,
+                    formatTime,
+                    addLog
+                };
+            }
+        }).use(ElementPlus).mount('#app');
+    </script>
+</body>
+</html>

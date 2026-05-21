@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>青马易站 - 任务监控</title>
+    <!-- Element Plus CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/element-plus/dist/index.css">
+    <!-- 自定义样式 -->
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div id="app">
+        <!-- 头部导航 -->
+        <header class="header">
+            <div class="header-content">
+                <h1>
+                    <img src="https://is1-ssl.mzstatic.com/image/thumb/PurpleSource211/v4/98/06/2c/98062c3f-5859-f969-f362-c27490ba487a/Placeholder.mill/400x400bb-75.webp" 
+                         alt="logo" 
+                         style="width: 32px; height: 32px; border-radius: 50%; margin-right: 8px;">
+                    青马易站
+                </h1>
+                <!-- 桌面端导航 -->
+                <nav class="header-nav">
+                    <a href="index.html">首页</a>
+                    <a href="login.html">开始答题</a>
+                    <a href="tasks.html" class="active">任务监控</a>
+                    <a href="collect.html">题库收集</a>
+                </nav>
+                <!-- 移动端菜单按钮 -->
+                <button class="mobile-menu-btn" @click="toggleMobileMenu">
+                    <el-icon><Menu /></el-icon>
+                </button>
+            </div>
+        </header>
+        
+        <!-- 移动端导航菜单 -->
+        <div class="mobile-nav" :class="{ show: mobileMenuOpen }">
+            <a href="index.html">首页</a>
+            <a href="login.html">开始答题</a>
+            <a href="tasks.html" class="active">任务监控</a>
+            <a href="collect.html">题库收集</a>
+        </div>
+
+        <!-- 主内容区 -->
+        <div class="page-container">
+            <!-- 状态筛选 -->
+            <div class="card">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <el-radio-group v-model="filterStatus" @change="fetchTasks">
+                        <el-radio-button label="">全部任务</el-radio-button>
+                        <el-radio-button label="running">进行中</el-radio-button>
+                        <el-radio-button label="paused">已暂停</el-radio-button>
+                        <el-radio-button label="completed">已完成</el-radio-button>
+                    </el-radio-group>
+                    <div>
+                        <el-button type="primary" @click="fetchTasks" :loading="loading">
+                            <el-icon><Refresh /></el-icon>
+                            刷新
+                        </el-button>
+                        <el-button type="warning" @click="pauseAll">
+                            <el-icon><VideoPause /></el-icon>
+                            暂停全部
+                        </el-button>
+                        <el-button type="danger" @click="stopAll">
+                            <el-icon><CircleClose /></el-icon>
+                            停止全部
+                        </el-button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 任务列表 -->
+            <div v-if="tasks.length === 0 && !loading" class="card">
+                <el-empty description="暂无任务">
+                    <el-button type="primary" @click="goToLogin">去创建任务</el-button>
+                </el-empty>
+            </div>
+
+            <div v-for="task in tasks" :key="task.id" class="task-card" :class="task.status">
+                <div class="task-header">
+                    <span class="task-title">
+                        任务 #{{ task.id.slice(0, 8) }} - {{ task.course_name || '课程' + task.course_id }}
+                    </span>
+                    <el-tag :type="getStatusType(task.status)" class="task-status">
+                        {{ getStatusText(task.status) }}
+                    </el-tag>
+                </div>
+
+                <!-- 进度条 -->
+                <div class="task-progress">
+                    <el-progress
+                        :percentage="calculateProgress(task)"
+                        :status="getProgressStatus(task.status)"
+                    />
+                </div>
+
+                <!-- 任务信息 -->
+                <div class="task-info">
+                    <span>已答: {{ task.completed_num || 0 }}/{{ task.target_num || '∞' }} 题</span>
+                    <span>正确: {{ task.correct_num || 0 }}</span>
+                    <span>错误: {{ task.wrong_num || 0 }}</span>
+                    <span>准确率: {{ task.accuracy || 0 }}%</span>
+                    <span>开始时间: {{ formatTime(task.started_at) }}</span>
+                    <span v-if="task.completed_at">完成时间: {{ formatTime(task.completed_at) }}</span>
+                </div>
+
+                <!-- 操作按钮 -->
+                <div class="task-actions">
+                    <el-button
+                        type="primary"
+                        size="small"
+                        @click="viewDetails(task)"
+                    >
+                        <el-icon><View /></el-icon>
+                        查看详情
+                    </el-button>
+                    <el-button
+                        type="warning"
+                        size="small"
+                        :disabled="task.status !== 'running'"
+                        @click="pauseTask(task.id)"
+                    >
+                        <el-icon><VideoPause /></el-icon>
+                        暂停
+                    </el-button>
+                    <el-button
+                        type="success"
+                        size="small"
+                        :disabled="task.status !== 'paused'"
+                        @click="resumeTask(task.id)"
+                    >
+                        <el-icon><VideoPlay /></el-icon>
+                        继续
+                    </el-button>
+                    <el-button
+                        type="danger"
+                        size="small"
+                        :disabled="!['running', 'paused'].includes(task.status)"
+                        @click="stopTask(task.id)"
+                    >
+                        <el-icon><CircleClose /></el-icon>
+                        停止
+                    </el-button>
+                    <el-button
+                        type="info"
+                        size="small"
+                        @click="deleteTask(task.id)"
+                    >
+                        <el-icon><Delete /></el-icon>
+                        删除
+                    </el-button>
+                </div>
+            </div>
+
+            <!-- 任务详情对话框 -->
+            <el-dialog
+                v-model="detailDialogVisible"
+                title="任务详情"
+                width="700px"
+            >
+                <div v-if="selectedTask">
+                    <el-descriptions :column="2" border>
+                        <el-descriptions-item label="任务ID">{{ selectedTask.id }}</el-descriptions-item>
+                        <el-descriptions-item label="课程">{{ selectedTask.course_name || '课程' + selectedTask.course_id }}</el-descriptions-item>
+                        <el-descriptions-item label="状态">
+                            <el-tag :type="getStatusType(selectedTask.status)">
+                                {{ getStatusText(selectedTask.status) }}
+                            </el-tag>
+                        </el-descriptions-item>
+                        <el-descriptions-item label="模式">{{ selectedTask.mode === 'auto' ? '自动' : '手动' }}</el-descriptions-item>
+                        <el-descriptions-item label="已答题目">{{ selectedTask.completed_num || 0 }}</el-descriptions-item>
+                        <el-descriptions-item label="正确/错误">{{ selectedTask.correct_num || 0 }} / {{ selectedTask.wrong_num || 0 }}</el-descriptions-item>
+                        <el-descriptions-item label="准确率">{{ selectedTask.accuracy || 0 }}%</el-descriptions-item>
+                        <el-descriptions-item label="目标准确率">{{ selectedTask.target_accuracy }}%</el-descriptions-item>
+                        <el-descriptions-item label="创建时间">{{ formatTime(selectedTask.created_at) }}</el-descriptions-item>
+                        <el-descriptions-item label="开始时间">{{ formatTime(selectedTask.started_at) }}</el-descriptions-item>
+                        <el-descriptions-item v-if="selectedTask.completed_at" label="完成时间">
+                            {{ formatTime(selectedTask.completed_at) }}
+                        </el-descriptions-item>
+                        <el-descriptions-item v-if="selectedTask.error_message" label="错误信息">
+                            <span style="color: #f56c6c;">{{ selectedTask.error_message }}</span>
+                        </el-descriptions-item>
+                    </el-descriptions>
+
+                    <!-- 日志 -->
+                    <h4 style="margin: 20px 0 10px;">最近日志</h4>
+                    <div class="log-container" style="max-height: 200px;">
+                        <div v-for="(log, index) in taskLogs" :key="index" class="log-entry">
+                            <span class="log-time">[{{ formatTime(log.timestamp) }}]</span>
+                            <span :class="'log-' + log.type">{{ log.message }}</span>
+                        </div>
+                        <div v-if="taskLogs.length === 0" style="color: #666; text-align: center; padding: 20px;">
+                            暂无日志
+                        </div>
+                    </div>
+                </div>
+            </el-dialog>
+        </div>
+    </div>
+
+    <!-- Vue 3 -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!-- Element Plus -->
+    <script src="https://unpkg.com/element-plus/dist/index.full.js"></script>
+    <!-- Element Plus Icons -->
+    <script src="https://unpkg.com/@element-plus/icons-vue"></script>
+    <!-- Axios -->
+    <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
+    <!-- Socket.IO -->
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    
+    <script src="js/api.js"></script>
+    <script src="js/utils.js"></script>
+    <script src="js/socket.js"></script>
+    
+    <script>
+        const { createApp, ref, onMounted, onUnmounted } = Vue;
+        const { ElMessage, ElMessageBox } = ElementPlus;
+        const { Refresh, VideoPause, CircleClose, View, VideoPlay, Delete, Menu } = ElementPlusIconsVue;
+
+        createApp({
+            components: {
+                Refresh, VideoPause, CircleClose, View, VideoPlay, Delete, Menu
+            },
+            setup() {
+                const tasks = ref([]);
+                const loading = ref(false);
+                const filterStatus = ref('');
+                const detailDialogVisible = ref(false);
+                const selectedTask = ref(null);
+                const taskLogs = ref([]);
+                const mobileMenuOpen = ref(false);
+                let refreshInterval = null;
+
+                const toggleMobileMenu = () => {
+                    mobileMenuOpen.value = !mobileMenuOpen.value;
+                };
+                
+                // 获取任务列表
+                const fetchTasks = async () => {
+                    loading.value = true;
+                    try {
+                        const data = await api.tasks.getAll(filterStatus.value || null);
+                        tasks.value = data.tasks;
+                    } catch (error) {
+                        console.error('获取任务列表失败:', error);
+                        ElMessage.error('获取任务列表失败');
+                    } finally {
+                        loading.value = false;
+                    }
+                };
+                
+                // 计算进度
+                const calculateProgress = (task) => {
+                    if (!task.target_num || task.target_num <= 0) {
+                        return task.completed_num > 0 ? 50 : 0;
+                    }
+                    return Math.round((task.completed_num / task.target_num) * 100);
+                };
+                
+                // 获取进度状态
+                const getProgressStatus = (status) => {
+                    const statusMap = {
+                        'completed': 'success',
+                        'error': 'exception',
+                        'stopped': 'warning'
+                    };
+                    return statusMap[status] || '';
+                };
+                
+                // 获取状态文本
+                const getStatusText = (status) => {
+                    return utils.getStatusText(status);
+                };
+                
+                // 获取状态类型
+                const getStatusType = (status) => {
+                    return utils.getStatusType(status);
+                };
+                
+                // 格式化时间
+                const formatTime = (time) => {
+                    return utils.formatTime(time);
+                };
+                
+                // 暂停任务
+                const pauseTask = async (taskId) => {
+                    try {
+                        await api.answer.pause(taskId);
+                        ElMessage.success('任务已暂停');
+                        fetchTasks();
+                    } catch (error) {
+                        ElMessage.error('暂停失败');
+                    }
+                };
+                
+                // 恢复任务
+                const resumeTask = async (taskId) => {
+                    try {
+                        await api.answer.resume(taskId);
+                        ElMessage.success('任务已恢复');
+                        fetchTasks();
+                    } catch (error) {
+                        ElMessage.error('恢复失败');
+                    }
+                };
+                
+                // 停止任务
+                const stopTask = async (taskId) => {
+                    try {
+                        await ElMessageBox.confirm('确定要停止该任务吗？', '确认', {
+                            confirmButtonText: '确定',
+                            cancelButtonText: '取消',
+                            type: 'warning'
+                        });
+                        
+                        await api.answer.stop(taskId);
+                        ElMessage.success('任务已停止');
+                        fetchTasks();
+                    } catch (error) {
+                        if (error !== 'cancel') {
+                            ElMessage.error('停止失败');
+                        }
+                    }
+                };
+                
+                // 删除任务
+                const deleteTask = async (taskId) => {
+                    try {
+                        await ElMessageBox.confirm('确定要删除该任务吗？此操作不可恢复。', '确认', {
+                            confirmButtonText: '确定',
+                            cancelButtonText: '取消',
+                            type: 'warning'
+                        });
+                        
+                        await api.tasks.delete(taskId);
+                        ElMessage.success('任务已删除');
+                        fetchTasks();
+                    } catch (error) {
+                        if (error !== 'cancel') {
+                            ElMessage.error('删除失败');
+                        }
+                    }
+                };
+                
+                // 暂停全部
+                const pauseAll = async () => {
+                    try {
+                        await api.tasks.pauseAll();
+                        ElMessage.success('全部任务已暂停');
+                        fetchTasks();
+                    } catch (error) {
+                        ElMessage.error('操作失败');
+                    }
+                };
+                
+                // 停止全部
+                const stopAll = async () => {
+                    try {
+                        await ElMessageBox.confirm('确定要停止所有任务吗？', '确认', {
+                            confirmButtonText: '确定',
+                            cancelButtonText: '取消',
+                            type: 'warning'
+                        });
+                        
+                        await api.tasks.stopAll();
+                        ElMessage.success('全部任务已停止');
+                        fetchTasks();
+                    } catch (error) {
+                        if (error !== 'cancel') {
+                            ElMessage.error('操作失败');
+                        }
+                    }
+                };
+                
+                // 查看详情
+                const viewDetails = async (task) => {
+                    selectedTask.value = task;
+                    detailDialogVisible.value = true;
+                    
+                    // 获取日志
+                    try {
+                        const data = await api.logs.getByTaskId(task.id, 50);
+                        taskLogs.value = data.logs;
+                    } catch (error) {
+                        console.error('获取日志失败:', error);
+                        taskLogs.value = [];
+                    }
+                };
+                
+                // 跳转到登录页
+                const goToLogin = () => {
+                    window.location.href = 'login.html';
+                };
+                
+                onMounted(() => {
+                    fetchTasks();
+                    // 每3秒自动刷新
+                    refreshInterval = setInterval(fetchTasks, 3000);
+                });
+                
+                onUnmounted(() => {
+                    if (refreshInterval) {
+                        clearInterval(refreshInterval);
+                    }
+                });
+                
+                return {
+                    tasks,
+                    loading,
+                    filterStatus,
+                    detailDialogVisible,
+                    selectedTask,
+                    taskLogs,
+                    mobileMenuOpen,
+                    toggleMobileMenu,
+                    fetchTasks,
+                    calculateProgress,
+                    getProgressStatus,
+                    getStatusText,
+                    getStatusType,
+                    formatTime,
+                    pauseTask,
+                    resumeTask,
+                    stopTask,
+                    deleteTask,
+                    pauseAll,
+                    stopAll,
+                    viewDetails,
+                    goToLogin
+                };
+            }
+        }).use(ElementPlus).mount('#app');
+    </script>
+</body>
+</html>

@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>青马易站 - 首页</title>
+    <!-- Element Plus CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/element-plus/dist/index.css">
+    <!-- 自定义样式 -->
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div id="app">
+        <!-- 头部导航 -->
+        <header class="header">
+            <div class="header-content">
+                <h1>
+                    <img src="https://is1-ssl.mzstatic.com/image/thumb/PurpleSource211/v4/98/06/2c/98062c3f-5859-f969-f362-c27490ba487a/Placeholder.mill/400x400bb-75.webp" 
+                         alt="logo" 
+                         style="width: 32px; height: 32px; border-radius: 50%; margin-right: 8px;">
+                    青马易站
+                </h1>
+                <!-- 桌面端导航 -->
+                <nav class="header-nav">
+                    <a href="index.html" class="active">首页</a>
+                    <a href="login.html">开始答题</a>
+                    <a href="tasks.html">任务监控</a>
+                    <a href="collect.html">题库收集</a>
+                </nav>
+                <!-- 移动端菜单按钮 -->
+                <button class="mobile-menu-btn" @click="toggleMobileMenu">
+                    <el-icon><Menu /></el-icon>
+                </button>
+            </div>
+        </header>
+        
+        <!-- 移动端导航菜单 -->
+        <div class="mobile-nav" :class="{ show: mobileMenuOpen }">
+            <a href="index.html" class="active">首页</a>
+            <a href="login.html">开始答题</a>
+            <a href="tasks.html">任务监控</a>
+            <a href="collect.html">题库收集</a>
+        </div>
+
+        <!-- 主内容区 -->
+        <div class="page-container">
+            <!-- 欢迎卡片 -->
+            <div class="card">
+                <h2 class="card-title">欢迎使用青马易站</h2>
+                <p style="color: #606266; line-height: 1.8;">
+                    青马易站是一个智能答题辅助系统，支持以下功能：
+                </p>
+                <ul style="margin-top: 16px; padding-left: 20px; color: #606266; line-height: 2;">
+                    <li>📝 <strong>智能答题</strong> - 基于题库的自动答题功能</li>
+                    <li>📊 <strong>进度跟踪</strong> - 实时查看答题进度和准确率</li>
+                    <li>🚀 <strong>多线程支持</strong> - 同时处理多个答题任务</li>
+                    <li>📈 <strong>数据统计</strong> - 详细的答题统计和日志记录</li>
+                </ul>
+            </div>
+
+            <!-- 快速入口 -->
+            <div class="stats-panel">
+                <div class="stat-card" @click="goToLogin" style="cursor: pointer;">
+                    <div class="stat-value">📝</div>
+                    <div class="stat-label">开始答题</div>
+                </div>
+                <div class="stat-card" @click="goToTasks" style="cursor: pointer;">
+                    <div class="stat-value">📊</div>
+                    <div class="stat-label">任务监控</div>
+                </div>
+
+            </div>
+
+            <!-- 系统状态 -->
+            <div class="card">
+                <h3 class="card-title">系统状态</h3>
+                <div style="display: flex; gap: 30px; flex-wrap: wrap;">
+                    <div>
+                        <span style="color: #909399;">运行中任务:</span>
+                        <span style="font-size: 24px; font-weight: 600; color: #409eff; margin-left: 8px;">
+                            {{ stats.running_count }}
+                        </span>
+                    </div>
+                    <div>
+                        <span style="color: #909399;">队列等待:</span>
+                        <span style="font-size: 24px; font-weight: 600; color: #e6a23c; margin-left: 8px;">
+                            {{ stats.queue_size }}
+                        </span>
+                    </div>
+                    <div>
+                        <span style="color: #909399;">最大并发:</span>
+                        <span style="font-size: 24px; font-weight: 600; color: #67c23a; margin-left: 8px;">
+                            {{ stats.max_workers }}
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 使用说明 -->
+            <div class="card">
+                <h3 class="card-title">使用说明</h3>
+                <el-steps :active="1" direction="vertical">
+                    <el-step title="登录获取课程">
+                        <template #description>
+                            <div style="color: #606266; line-height: 1.8;">
+                                在"开始答题"页面输入登录URL，获取课程列表并选择要答题的课程
+                            </div>
+                        </template>
+                    </el-step>
+                    <el-step title="配置答题参数">
+                        <template #description>
+                            <div style="color: #606266; line-height: 1.8;">
+                                设置答题数量（0为无限）、目标准确率等参数
+                            </div>
+                        </template>
+                    </el-step>
+                    <el-step title="开始答题">
+                        <template #description>
+                            <div style="color: #606266; line-height: 1.8;">
+                                点击开始答题，系统会自动根据题库进行答题
+                            </div>
+                        </template>
+                    </el-step>
+                    <el-step title="监控进度">
+                        <template #description>
+                            <div style="color: #606266; line-height: 1.8;">
+                                在"任务监控"页面实时查看答题进度、正确率和预计完成时间
+                            </div>
+                        </template>
+                    </el-step>
+                </el-steps>
+            </div>
+        </div>
+    </div>
+
+    <!-- Vue 3 -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!-- Element Plus -->
+    <script src="https://unpkg.com/element-plus/dist/index.full.js"></script>
+    <!-- Element Plus Icons -->
+    <script src="https://unpkg.com/@element-plus/icons-vue"></script>
+    <!-- Axios -->
+    <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
+    <!-- Socket.IO -->
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    
+    <script src="js/api.js"></script>
+    <script src="js/utils.js"></script>
+    
+    <script>
+        const { createApp, ref, onMounted } = Vue;
+        const { ElMessage } = ElementPlus;
+        const { Menu } = ElementPlusIconsVue;
+        
+        createApp({
+            components: {
+                Menu
+            },
+            setup() {
+                const stats = ref({
+                    running_count: 0,
+                    queue_size: 0,
+                    max_workers: 10
+                });
+                
+                const mobileMenuOpen = ref(false);
+                
+                const toggleMobileMenu = () => {
+                    mobileMenuOpen.value = !mobileMenuOpen.value;
+                };
+                
+                const fetchStats = async () => {
+                    try {
+                        const data = await api.tasks.getStats();
+                        stats.value = data;
+                    } catch (error) {
+                        console.error('获取统计信息失败:', error);
+                    }
+                };
+                
+                const goToLogin = () => {
+                    window.location.href = 'login.html';
+                };
+                
+                const goToTasks = () => {
+                    window.location.href = 'tasks.html';
+                };
+                
+                onMounted(() => {
+                    fetchStats();
+                    // 每5秒刷新一次统计
+                    setInterval(fetchStats, 5000);
+                });
+                
+                return {
+                    stats,
+                    mobileMenuOpen,
+                    toggleMobileMenu,
+                    goToLogin,
+                    goToTasks
+                };
+            }
+        }).use(ElementPlus).mount('#app');
+    </script>
+</body>
+</html>

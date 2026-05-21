@@ -9,9 +9,9 @@ import random
 
 
 #################################### 请填写以下参数
-courseId = "9"  # 课程id
-csv_file_path = "./qmyz/马克思.csv"  # 需要替换为实际CSV文题库路径
-url = ""  # 需要替换为实际URL
+courseId = "7"  # 课程id
+csv_file_path = "./qmyz/7.csv"  # 需要替换为实际CSV文题库路径
+url = "http://112.5.88.114:31101/yiban-web/stu/homePage.jhtml?verify_request=afac87a40cd231c9c2fcebffee466c9f9fe58e5799180197844dcb3e2ed5ef61aa556fabe606bd25f72c551363888e0c01ebdf6abd5d8ad767ae27b412a7b77e9e7e1f85ea792eae8fd615d242a8ede22b0d835dc153cfaefa62c769876a011cce3cd18c6d1101788a58a6e443b0ecedffbf98e41527ac73559f267779c0aee3223c7d5dfcb99a0b2f0cae4d7c9ad976ce3ee83f375270eb488b8479d03902806f1119b294693139d148e9b05ee4ffcfce57edff4204c5509cc1005354033354e5ee8c4abeec0fdac58baa15c1ea8357c02bd484c24913cae622a82edecb1fea3c3e2e0dc8de7ac9ca9cdd953bbc6944dc110640470f07ed5c11645afb9a82a2&yb_uid=86809894"  # 需要替换为实际URL
 
 #############################################
 

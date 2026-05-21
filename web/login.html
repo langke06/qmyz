@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>青马易站 - 开始答题</title>
+    <!-- Element Plus CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/element-plus/dist/index.css">
+    <!-- 自定义样式 -->
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div id="app">
+        <!-- 头部导航 -->
+        <header class="header">
+            <div class="header-content">
+                <h1>
+                    <img src="https://is1-ssl.mzstatic.com/image/thumb/PurpleSource211/v4/98/06/2c/98062c3f-5859-f969-f362-c27490ba487a/Placeholder.mill/400x400bb-75.webp" 
+                         alt="logo" 
+                         style="width: 32px; height: 32px; border-radius: 50%; margin-right: 8px;">
+                    青马易站
+                </h1>
+                <!-- 桌面端导航 -->
+                <nav class="header-nav">
+                    <a href="index.html">首页</a>
+                    <a href="login.html" class="active">开始答题</a>
+                    <a href="tasks.html">任务监控</a>
+                    <a href="collect.html">题库收集</a>
+                </nav>
+                <!-- 移动端菜单按钮 -->
+                <button class="mobile-menu-btn" @click="toggleMobileMenu">
+                    <el-icon><Menu /></el-icon>
+                </button>
+            </div>
+        </header>
+        
+        <!-- 移动端导航菜单 -->
+        <div class="mobile-nav" :class="{ show: mobileMenuOpen }">
+            <a href="index.html">首页</a>
+            <a href="login.html" class="active">开始答题</a>
+            <a href="tasks.html">任务监控</a>
+            <a href="collect.html">题库收集</a>
+        </div>
+
+        <!-- 主内容区 -->
+        <div class="page-container">
+            <!-- 步骤1: 获取课程列表 -->
+            <div class="card">
+                <h3 class="card-title">
+                    <el-icon><Key /></el-icon>
+                    步骤 1: 输入登录信息获取课程
+                </h3>
+                <el-form label-position="top">
+                    <el-form-item label="登录 URL">
+                        <el-input
+                            v-model="loginUrl"
+                            type="textarea"
+                            :rows="3"
+                            placeholder="请输入登录URL..."
+                        />
+                    </el-form-item>
+                    <el-form-item>
+                        <el-button
+                            type="primary"
+                            :loading="loading"
+                            @click="fetchCourses"
+                        >
+                            <el-icon><Search /></el-icon>
+                            获取课程列表
+                        </el-button>
+                    </el-form-item>
+                </el-form>
+            </div>
+
+            <!-- 步骤2: 选择课程和配置 -->
+            <div class="card" v-if="courses.length > 0">
+                <h3 class="card-title">
+                    <el-icon><List /></el-icon>
+                    步骤 2: 选择课程和配置
+                </h3>
+
+                <el-form label-position="top">
+                    <el-form-item label="课程列表">
+                        <div class="course-list">
+                            <div
+                                v-for="course in courses"
+                                :key="course.id"
+                                class="course-item"
+                                :class="{ 'has-bank': course.hasBank, 'no-bank': !course.hasBank }"
+                                @click="selectCourse(course)"
+                            >
+                                <el-radio
+                                    v-model="selectedCourse"
+                                    :label="course.id"
+                                    class="course-checkbox"
+                                    @click.stop
+                                    :disabled="!course.hasBank"
+                                >
+                                    {{ course.id }} - {{ course.name }}
+                                    <el-tag
+                                        :type="course.hasBank ? 'success' : 'danger'"
+                                        size="small"
+                                        style="margin-left: 8px;"
+                                    >
+                                        {{ course.hasBank ? '题库可用' : '题库缺失' }}
+                                    </el-tag>
+                                </el-radio>
+                            </div>
+                        </div>
+                    </el-form-item>
+
+                    <el-row :gutter="20">
+                        <el-col :xs="24" :sm="8">
+                            <el-form-item label="答题数量 (0=无限)">
+                                <el-input-number
+                                    v-model="config.num"
+                                    :min="0"
+                                    :max="10000"
+                                    style="width: 100%;"
+                                />
+                            </el-form-item>
+                        </el-col>
+                        <el-col :xs="24" :sm="8">
+                            <el-form-item label="目标准确率 (%)">
+                                <el-input-number
+                                    v-model="config.accuracy"
+                                    :min="0"
+                                    :max="100"
+                                    style="width: 100%;"
+                                />
+                            </el-form-item>
+                        </el-col>
+                        <el-col :xs="24" :sm="8">
+                            <el-form-item label="答题模式">
+                                <el-radio-group v-model="config.mode" style="width: 100%;">
+                                    <el-radio label="auto">自动</el-radio>
+                                    <el-radio label="manual">手动</el-radio>
+                                </el-radio-group>
+                            </el-form-item>
+                        </el-col>
+                    </el-row>
+
+                    <el-form-item>
+                        <el-button
+                            type="primary"
+                            size="large"
+                            :disabled="!selectedCourse || submitting"
+                            :loading="submitting"
+                            @click="startTask"
+                            style="width: 100%;"
+                        >
+                            <el-icon><VideoPlay /></el-icon>
+                            开始答题
+                        </el-button>
+                    </el-form-item>
+                </el-form>
+            </div>
+
+            <!-- 提示信息 -->
+            <div class="card" v-if="courses.length === 0 && !loading">
+                <el-alert
+                    title="使用说明"
+                    type="info"
+                    :closable="false"
+                    show-icon
+                >
+                    <template #default>
+                        <ol style="margin: 10px 0; padding-left: 20px;">
+                            <li>复制登录后的页面URL</li>
+                            <li>粘贴到上方输入框</li>
+                            <li>点击"获取课程列表"</li>
+                            <li>选择有题库的课程（绿色标记）</li>
+                            <li>配置答题参数并开始</li>
+                        </ol>
+                    </template>
+                </el-alert>
+            </div>
+        </div>
+    </div>
+
+    <!-- Vue 3 -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!-- Element Plus -->
+    <script src="https://unpkg.com/element-plus/dist/index.full.js"></script>
+    <!-- Element Plus Icons -->
+    <script src="https://unpkg.com/@element-plus/icons-vue"></script>
+    <!-- Axios -->
+    <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
+    <!-- Socket.IO -->
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    
+    <script src="js/api.js"></script>
+    <script src="js/utils.js"></script>
+    
+    <script>
+        const { createApp, ref, reactive } = Vue;
+        const { ElMessage } = ElementPlus;
+        const { Key, Search, List, VideoPlay, Menu } = ElementPlusIconsVue;
+        
+        createApp({
+            components: {
+                Key, Search, List, VideoPlay, Menu
+            },
+            setup() {
+                const loginUrl = ref('');
+                const courses = ref([]);
+                const selectedCourse = ref('');
+                const selectedCourseName = ref('');
+                const loading = ref(false);
+                const submitting = ref(false);
+                const cookie = ref('');
+                const mobileMenuOpen = ref(false);
+                
+                const toggleMobileMenu = () => {
+                    mobileMenuOpen.value = !mobileMenuOpen.value;
+                };
+                
+                const config = reactive({
+                    num: 0,
+                    accuracy: 100,
+                    mode: 'auto'
+                });
+                
+                // 获取课程列表
+                const fetchCourses = async () => {
+                    if (!loginUrl.value.trim()) {
+                        ElMessage.warning('请输入登录URL');
+                        return;
+                    }
+                    
+                    loading.value = true;
+                    try {
+                        const data = await api.auth.getCourses(loginUrl.value.trim());
+                        courses.value = data.courses;
+                        cookie.value = data.cookie;
+                        
+                        // 保存到本地存储
+                        utils.storage.set('loginUrl', loginUrl.value);
+                        
+                        ElMessage.success(`成功获取 ${data.courses.length} 个课程`);
+                    } catch (error) {
+                        console.error('获取课程失败:', error);
+                        ElMessage.error(error.response?.data?.error || '获取课程失败');
+                    } finally {
+                        loading.value = false;
+                    }
+                };
+                
+                // 选择课程
+                const selectCourse = (course) => {
+                    if (!course.hasBank) {
+                        ElMessage.warning('该课程没有题库，无法答题');
+                        return;
+                    }
+                    selectedCourse.value = course.id;
+                    selectedCourseName.value = course.name;
+                };
+                
+                // 开始答题任务
+                const startTask = async () => {
+                    if (!selectedCourse.value) {
+                        ElMessage.warning('请选择一个课程');
+                        return;
+                    }
+                    
+                    submitting.value = true;
+                    try {
+                        const data = await api.answer.start({
+                            url: loginUrl.value,
+                            courseId: selectedCourse.value,
+                            courseName: selectedCourseName.value,
+                            cookie: cookie.value,
+                            num: config.num,
+                            accuracy: config.accuracy,
+                            mode: config.mode
+                        });
+                        
+                        ElMessage.success('答题任务已启动');
+                        
+                        // 保存任务信息并跳转到答题页面
+                        utils.storage.set('currentTask', {
+                            taskId: data.task_id,
+                            courseId: selectedCourse.value,
+                            courseName: selectedCourseName.value,
+                            config: { ...config }
+                        });
+                        
+                        // 跳转到任务监控页面
+                        window.location.href = 'tasks.html';
+                    } catch (error) {
+                        console.error('启动答题失败:', error);
+                        ElMessage.error(error.response?.data?.error || '启动答题失败');
+                    } finally {
+                        submitting.value = false;
+                    }
+                };
+                
+                // 页面加载时恢复数据
+                const restoreData = () => {
+                    const savedUrl = utils.storage.get('loginUrl');
+                    if (savedUrl) {
+                        loginUrl.value = savedUrl;
+                    }
+                };
+                
+                restoreData();
+                
+                return {
+                    loginUrl,
+                    courses,
+                    selectedCourse,
+                    loading,
+                    submitting,
+                    config,
+                    mobileMenuOpen,
+                    toggleMobileMenu,
+                    fetchCourses,
+                    selectCourse,
+                    startTask
+                };
+            }
+        }).use(ElementPlus).mount('#app');
+    </script>
+</body>
+</html>

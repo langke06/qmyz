@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>青马易站 - 答题中</title>
+    <!-- Element Plus CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/element-plus/dist/index.css">
+    <!-- 自定义样式 -->
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div id="app">
+        <!-- 头部导航 -->
+        <header class="header">
+            <div class="header-content">
+                <h1>
+                    <img src="https://is1-ssl.mzstatic.com/image/thumb/PurpleSource211/v4/98/06/2c/98062c3f-5859-f969-f362-c27490ba487a/Placeholder.mill/400x400bb-75.webp" 
+                         alt="logo" 
+                         style="width: 32px; height: 32px; border-radius: 50%; margin-right: 8px;">
+                    青马易站
+                </h1>
+                <!-- 桌面端导航 -->
+                <nav class="header-nav">
+                    <a href="index.html">首页</a>
+                    <a href="login.html">开始答题</a>
+                    <a href="tasks.html">任务监控</a>
+                    <a href="collect.html">题库收集</a>
+                </nav>
+                <!-- 移动端菜单按钮 -->
+                <button class="mobile-menu-btn" @click="toggleMobileMenu">
+                    <el-icon><Menu /></el-icon>
+                </button>
+            </div>
+        </header>
+        
+        <!-- 移动端导航菜单 -->
+        <div class="mobile-nav" :class="{ show: mobileMenuOpen }">
+            <a href="index.html">首页</a>
+            <a href="login.html">开始答题</a>
+            <a href="tasks.html">任务监控</a>
+            <a href="collect.html">题库收集</a>
+        </div>
+
+        <!-- 主内容区 -->
+        <div class="page-container">
+            <!-- 返回按钮 -->
+            <div style="margin-bottom: 20px;">
+                <el-button @click="goBack">
+                    <el-icon><ArrowLeft /></el-icon>
+                    返回
+                </el-button>
+            </div>
+
+            <!-- 统计信息 -->
+            <div class="stats-panel">
+                <div class="stat-card">
+                    <div class="stat-value">{{ progress.completed }}</div>
+                    <div class="stat-label">已答题目</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" style="color: #67c23a;">{{ progress.correct }}</div>
+                    <div class="stat-label">正确</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" style="color: #f56c6c;">{{ progress.wrong }}</div>
+                    <div class="stat-label">错误</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" style="color: #409eff;">{{ progress.accuracy }}%</div>
+                    <div class="stat-label">准确率</div>
+                </div>
+            </div>
+
+            <!-- 当前题目 -->
+            <div class="card">
+                <h3 class="card-title">
+                    <el-icon><Document /></el-icon>
+                    当前题目
+                </h3>
+                <div v-if="currentQuestion" class="question-card">
+                    <span class="question-type">{{ currentQuestion.type }}</span>
+                    <div class="question-text">{{ currentQuestion.text }}</div>
+                    <div class="options-list">
+                        <div
+                            v-for="(option, index) in currentQuestion.options"
+                            :key="index"
+                            class="option-item"
+                            :class="{ correct: option.isCorrect, wrong: option.isWrong }"
+                        >
+                            <span class="option-label">{{ option.label }}</span>
+                            <span class="option-text">{{ option.text }}</span>
+                            <el-icon v-if="option.isCorrect" style="color: #67c23a;"><Check /></el-icon>
+                            <el-icon v-if="option.isWrong" style="color: #f56c6c;"><Close /></el-icon>
+                        </div>
+                    </div>
+                    <div style="margin-top: 16px; color: #909399; font-size: 13px;">
+                        题目ID: #{{ currentQuestion.id }} | 状态: {{ currentQuestion.status }}
+                    </div>
+                </div>
+                <el-empty v-else description="暂无题目信息"></el-empty>
+            </div>
+
+            <!-- 控制面板 -->
+            <div class="control-panel">
+                <h3 class="card-title">
+                    <el-icon><Setting /></el-icon>
+                    控制面板
+                </h3>
+                <div class="control-row">
+                    <span class="control-label">答题模式:</span>
+                    <el-radio-group v-model="mode" :disabled="!canControl">
+                        <el-radio label="auto">自动</el-radio>
+                        <el-radio label="manual">手动</el-radio>
+                    </el-radio-group>
+                </div>
+                <div class="control-row">
+                    <span class="control-label">答题间隔:</span>
+                    <span style="color: #606266;">3-6 秒 (随机)</span>
+                </div>
+                <div class="control-row">
+                    <span class="control-label">任务状态:</span>
+                    <el-tag :type="getStatusType(taskStatus)">{{ getStatusText(taskStatus) }}</el-tag>
+                </div>
+                <div class="control-row" style="margin-top: 20px;">
+                    <el-button
+                        type="warning"
+                        :disabled="!canPause"
+                        @click="pauseTask"
+                    >
+                        <el-icon><VideoPause /></el-icon>
+                        暂停
+                    </el-button>
+                    <el-button
+                        type="success"
+                        :disabled="!canResume"
+                        @click="resumeTask"
+                    >
+                        <el-icon><VideoPlay /></el-icon>
+                        继续
+                    </el-button>
+                    <el-button
+                        type="danger"
+                        :disabled="!canStop"
+                        @click="stopTask"
+                    >
+                        <el-icon><CircleClose /></el-icon>
+                        停止
+                    </el-button>
+                    <el-button
+                        type="primary"
+                        :disabled="mode !== 'manual' || !canControl"
+                        @click="nextQuestion"
+                    >
+                        <el-icon><ArrowRight /></el-icon>
+                        下一题
+                    </el-button>
+                </div>
+            </div>
+
+            <!-- 实时日志 -->
+            <div class="card">
+                <h3 class="card-title">
+                    <el-icon><List /></el-icon>
+                    实时日志
+                    <el-button
+                        type="primary"
+                        link
+                        size="small"
+                        style="float: right;"
+                        @click="clearLogs"
+                    >
+                        清空
+                    </el-button>
+                </h3>
+                <div class="log-container">
+                    <div
+                        v-for="(log, index) in logs"
+                        :key="index"
+                        class="log-entry"
+                    >
+                        <span class="log-time">[{{ formatTime(log.time) }}]</span>
+                        <span :class="'log-' + log.type">{{ log.message }}</span>
+                    </div>
+                    <div v-if="logs.length === 0" style="color: #666; text-align: center; padding: 20px;">
+                        暂无日志
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Vue 3 -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!-- Element Plus -->
+    <script src="https://unpkg.com/element-plus/dist/index.full.js"></script>
+    <!-- Element Plus Icons -->
+    <script src="https://unpkg.com/@element-plus/icons-vue"></script>
+    <!-- Axios -->
+    <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
+    <!-- Socket.IO -->
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    
+    <script src="js/api.js"></script>
+    <script src="js/utils.js"></script>
+    <script src="js/socket.js"></script>
+    
+    <script>
+        const { createApp, ref, computed, onMounted, onUnmounted } = Vue;
+        const { ElMessage, ElMessageBox } = ElementPlus;
+        const { ArrowLeft, Document, Check, Close, Setting, VideoPause, VideoPlay, CircleClose, ArrowRight, List, Menu } = ElementPlusIconsVue;
+
+        createApp({
+            components: {
+                ArrowLeft, Document, Check, Close, Setting, VideoPause, VideoPlay, CircleClose, ArrowRight, List, Menu
+            },
+            setup() {
+                const taskId = ref('');
+                const taskStatus = ref('running');
+                const mode = ref('auto');
+                const logs = ref([]);
+                const mobileMenuOpen = ref(false);
+
+                const toggleMobileMenu = () => {
+                    mobileMenuOpen.value = !mobileMenuOpen.value;
+                };
+
+                const progress = ref({
+                    completed: 0,
+                    correct: 0,
+                    wrong: 0,
+                    accuracy: 0
+                });
+
+                const currentQuestion = ref(null);
+                
+                // 计算属性
+                const canControl = computed(() => ['running', 'paused'].includes(taskStatus.value));
+                const canPause = computed(() => taskStatus.value === 'running');
+                const canResume = computed(() => taskStatus.value === 'paused');
+                const canStop = computed(() => ['running', 'paused'].includes(taskStatus.value));
+                
+                // 添加日志
+                const addLog = (type, message) => {
+                    logs.value.unshift({
+                        type,
+                        message,
+                        time: new Date()
+                    });
+                    // 限制日志数量
+                    if (logs.value.length > 100) {
+                        logs.value = logs.value.slice(0, 100);
+                    }
+                };
+                
+                // 格式化时间
+                const formatTime = (date) => {
+                    return utils.formatTime(date);
+                };
+                
+                // 获取状态文本
+                const getStatusText = (status) => {
+                    return utils.getStatusText(status);
+                };
+                
+                // 获取状态类型
+                const getStatusType = (status) => {
+                    return utils.getStatusType(status);
+                };
+                
+                // 暂停任务
+                const pauseTask = async () => {
+                    try {
+                        await api.answer.pause(taskId.value);
+                        taskStatus.value = 'paused';
+                        addLog('info', '答题已暂停');
+                        ElMessage.success('答题已暂停');
+                    } catch (error) {
+                        ElMessage.error('暂停失败');
+                    }
+                };
+                
+                // 恢复任务
+                const resumeTask = async () => {
+                    try {
+                        await api.answer.resume(taskId.value);
+                        taskStatus.value = 'running';
+                        addLog('info', '答题已恢复');
+                        ElMessage.success('答题已恢复');
+                    } catch (error) {
+                        ElMessage.error('恢复失败');
+                    }
+                };
+                
+                // 停止任务
+                const stopTask = async () => {
+                    try {
+                        await ElMessageBox.confirm('确定要停止答题吗？', '确认', {
+                            confirmButtonText: '确定',
+                            cancelButtonText: '取消',
+                            type: 'warning'
+                        });
+                        
+                        await api.answer.stop(taskId.value);
+                        taskStatus.value = 'stopped';
+                        addLog('info', '答题已停止');
+                        ElMessage.success('答题已停止');
+                    } catch (error) {
+                        if (error !== 'cancel') {
+                            ElMessage.error('停止失败');
+                        }
+                    }
+                };
+                
+                // 下一题（手动模式）
+                const nextQuestion = () => {
+                    addLog('info', '手动触发下一题');
+                    // 这里可以添加手动下一题的逻辑
+                };
+                
+                // 清空日志
+                const clearLogs = () => {
+                    logs.value = [];
+                };
+                
+                // 返回
+                const goBack = () => {
+                    window.location.href = 'tasks.html';
+                };
+                
+                // 监听WebSocket事件
+                const setupSocketListeners = () => {
+                    window.addEventListener('answer-progress', (e) => {
+                        const data = e.detail;
+                        if (data.task_id === taskId.value) {
+                            progress.value = {
+                                completed: data.completed,
+                                correct: data.correct,
+                                wrong: data.wrong,
+                                accuracy: data.accuracy.toFixed(1)
+                            };
+                            
+                            // 模拟当前题目（实际应该从后端获取）
+                            currentQuestion.value = {
+                                id: '未知',
+                                type: '单选题',
+                                text: '正在答题中...',
+                                options: [
+                                    { label: 'A', text: '选项A', isCorrect: false, isWrong: false },
+                                    { label: 'B', text: '选项B', isCorrect: false, isWrong: false },
+                                    { label: 'C', text: '选项C', isCorrect: false, isWrong: false },
+                                    { label: 'D', text: '选项D', isCorrect: false, isWrong: false }
+                                ],
+                                status: '答题中'
+                            };
+                        }
+                    });
+                    
+                    window.addEventListener('task-error', (e) => {
+                        const data = e.detail;
+                        if (data.task_id === taskId.value) {
+                            addLog('error', `任务错误: ${data.error}`);
+                            ElMessage.error(data.error);
+                        }
+                    });
+                };
+                
+                // 获取任务信息
+                const fetchTaskInfo = async () => {
+                    try {
+                        const data = await api.tasks.getById(taskId.value);
+                        if (data.task) {
+                            taskStatus.value = data.task.status;
+                            mode.value = data.task.mode || 'auto';
+                            progress.value = {
+                                completed: data.task.completed_num || 0,
+                                correct: data.task.correct_num || 0,
+                                wrong: data.task.wrong_num || 0,
+                                accuracy: data.task.accuracy || 0
+                            };
+                        }
+                    } catch (error) {
+                        console.error('获取任务信息失败:', error);
+                    }
+                };
+                
+                onMounted(() => {
+                    // 从URL获取任务ID
+                    const urlParams = new URLSearchParams(window.location.search);
+                    taskId.value = urlParams.get('taskId');
+                    
+                    if (!taskId.value) {
+                        ElMessage.error('任务ID不能为空');
+                        window.location.href = 'login.html';
+                        return;
+                    }
+                    
+                    setupSocketListeners();
+                    fetchTaskInfo();
+                    
+                    // 定时刷新任务信息
+                    const interval = setInterval(fetchTaskInfo, 3000);
+                    
+                    onUnmounted(() => {
+                        clearInterval(interval);
+                    });
+                });
+                
+                return {
+                    taskId,
+                    taskStatus,
+                    mode,
+                    logs,
+                    progress,
+                    currentQuestion,
+                    canControl,
+                    canPause,
+                    canResume,
+                    canStop,
+                    mobileMenuOpen,
+                    toggleMobileMenu,
+                    formatTime,
+                    getStatusText,
+                    getStatusType,
+                    pauseTask,
+                    resumeTask,
+                    stopTask,
+                    nextQuestion,
+                    clearLogs,
+                    goBack,
+                    addLog
+                };
+            }
+        }).use(ElementPlus).mount('#app');
+    </script>
+</body>
+</html>
